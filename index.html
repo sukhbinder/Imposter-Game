@@ -1,0 +1,433 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="manifest" href="manifest.json">
+    <title>Imposter Game</title>
+    <style>
+        :root {
+            --primary-color: #1a1a1a;
+            --secondary-color: #2d2d2d;
+            --accent-color: #007bff;
+            --text-color: #ffffff;
+            --border-color: #444;
+        }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+            background-color: var(--primary-color);
+            color: var(--text-color);
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+        }
+        .container {
+            width: 100%;
+            max-width: 500px;
+            background-color: var(--secondary-color);
+            border-radius: 12px;
+            padding: 20px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.2);
+        }
+        h1 {
+            text-align: center;
+            color: var(--accent-color);
+        }
+        .screen {
+            display: none;
+        }
+        .screen.active {
+            display: block;
+        }
+        .player-setup input[type="text"] {
+            width: calc(100% - 22px);
+            padding: 10px;
+            margin-bottom: 10px;
+            border-radius: 6px;
+            border: 1px solid var(--border-color);
+            background-color: var(--primary-color);
+            color: var(--text-color);
+        }
+        .btn {
+            width: 100%;
+            padding: 12px;
+            margin-top: 10px;
+            border-radius: 6px;
+            border: none;
+            background-color: var(--accent-color);
+            color: var(--text-color);
+            font-size: 16px;
+            cursor: pointer;
+            transition: background-color 0.3s;
+        }
+        .btn:hover {
+            background-color: #0056b3;
+        }
+        #player-list {
+            list-style: none;
+            padding: 0;
+        }
+        #player-list li {
+            background-color: var(--primary-color);
+            padding: 10px;
+            margin-bottom: 8px;
+            border-radius: 6px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        #player-list .remove-player {
+            background: none;
+            border: none;
+            color: #ff4d4d;
+            cursor: pointer;
+            font-size: 18px;
+        }
+        .game-actions {
+            margin-top: 20px;
+        }
+        .modal {
+            display: none;
+            position: fixed;
+            z-index: 1;
+            left: 0;
+            top: 0;
+            width: 100%;
+            height: 100%;
+            overflow: auto;
+            background-color: rgba(0,0,0,0.4);
+        }
+        .modal-content {
+            background-color: var(--secondary-color);
+            margin: 15% auto;
+            padding: 20px;
+            border: 1px solid var(--border-color);
+            border-radius: 12px;
+            width: 80%;
+            max-width: 500px;
+        }
+        .close-button {
+            color: #aaa;
+            float: right;
+            font-size: 28px;
+            font-weight: bold;
+        }
+        .close-button:hover,
+        .close-button:focus {
+            color: white;
+            text-decoration: none;
+            cursor: pointer;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div id="setup-screen" class="screen active">
+            <h1>Add Players</h1>
+            <div class="player-setup">
+                <input type="text" id="player-name" placeholder="Enter player name">
+                <button id="add-player" class="btn">Add Player</button>
+            </div>
+            <ul id="player-list"></ul>
+            <div class="game-actions">
+                <button id="start-game" class="btn">Start Game</button>
+                <button id="how-to-play" class="btn">How to Play</button>
+            </div>
+        </div>
+
+        <div id="how-to-play-modal" class="modal">
+            <div class="modal-content">
+                <span class="close-button">&times;</span>
+                <h2>How to Play</h2>
+                <p>1. Add 3 or more players to the game.</p>
+                <p>2. Each player takes a turn to see the secret word.</p>
+                <p>3. One player is the "Imposter" and will not see the word.</p>
+                <p>4. After everyone has had their turn, discuss and try to find the imposter.</p>
+                <p>5. When you are ready, click "Reveal Imposter" to see who it was.</p>
+            </div>
+        </div>
+
+        <div id="game-screen" class="screen">
+            <h2 id="turn-indicator"></h2>
+            <button id="show-word" class="btn">Show Word</button>
+            <div id="word-display" style="display: none;">
+                <p id="secret-word"></p>
+                <button id="hide-word" class="btn">Hide Word</button>
+            </div>
+        </div>
+
+        <div id="reveal-screen" class="screen">
+            <h2>Game Over</h2>
+            <button id="reveal-imposter" class="btn">Reveal Imposter</button>
+            <p id="imposter-result" style="display: none;"></p>
+            <button id="restart-game" class="btn">Restart Game</button>
+        </div>
+    </div>
+
+    <script>
+        const setupScreen = document.getElementById('setup-screen');
+        const gameScreen = document.getElementById('game-screen');
+        const revealScreen = document.getElementById('reveal-screen');
+
+        const playerNameInput = document.getElementById('player-name');
+        const addPlayerButton = document.getElementById('add-player');
+        const playerList = document.getElementById('player-list');
+        const startGameButton = document.getElementById('start-game');
+        const howToPlayButton = document.getElementById('how-to-play');
+        const howToPlayModal = document.getElementById('how-to-play-modal');
+        const closeButton = document.querySelector('.close-button');
+
+        const turnIndicator = document.getElementById('turn-indicator');
+        const showWordButton = document.getElementById('show-word');
+        const wordDisplay = document.getElementById('word-display');
+        const secretWord = document.getElementById('secret-word');
+        const hideWordButton = document.getElementById('hide-word');
+
+        const revealImposterButton = document.getElementById('reveal-imposter');
+        const imposterResult = document.getElementById('imposter-result');
+        const restartGameButton = document.getElementById('restart-game');
+
+        let players = [];
+        let currentPlayerIndex = 0;
+        let imposterIndex = -1;
+        let currentWord = '';
+        let gameWords = [];
+
+        const defaultWords = [
+    "Apple", "Banana", "Orange", "Grape", "Strawberry", "Blueberry", "Raspberry", "Pineapple", "Mango", "Watermelon",
+    "Carrot", "Broccoli", "Cucumber", "Tomato", "Potato", "Onion", "Garlic", "Lettuce", "Cabbage", "Spinach",
+    "Chicken", "Beef", "Pork", "Fish", "Shrimp", "Crab", "Lobster", "Clam", "Oyster", "Mussel",
+    "Bread", "Pasta", "Rice", "Quinoa", "Oats", "Barley", "Corn", "Wheat", "Rye", "Millet",
+    "Milk", "Cheese", "Yogurt", "Butter", "Cream", "Ice Cream", "Egg", "Honey", "Sugar", "Salt",
+    "Water", "Coffee", "Tea", "Juice", "Soda", "Beer", "Wine", "Whiskey", "Vodka", "Rum",
+    "Car", "Bus", "Train", "Bicycle", "Motorcycle", "Airplane", "Boat", "Ship", "Helicopter", "Submarine",
+    "House", "Apartment", "Castle", "Igloo", "Tent", "Cabin", "Mansion", "Palace", "Hut", "Villa",
+    "Dog", "Cat", "Horse", "Cow", "Sheep", "Goat", "Pig", "Chicken", "Duck", "Goose",
+    "Lion", "Tiger", "Bear", "Elephant", "Giraffe", "Zebra", "Monkey", "Kangaroo", "Penguin", "Dolphin",
+    "Sun", "Moon", "Star", "Planet", "Galaxy", "Universe", "Comet", "Asteroid", "Meteor", "Nebula",
+    "Tree", "Flower", "Grass", "Bush", "Forest", "Jungle", "Desert", "Mountain", "River", "Ocean",
+    "Book", "Pen", "Pencil", "Paper", "Notebook", "Desk", "Chair", "Table", "Bed", "Sofa",
+    "Computer", "Phone", "Television", "Radio", "Camera", "Headphones", "Keyboard", "Mouse", "Speaker", "Microphone",
+    "Shirt", "Pants", "Shoes", "Hat", "Jacket", "Socks", "Gloves", "Scarf", "Dress", "Skirt",
+    "Red", "Green", "Blue", "Yellow", "Purple", "Orange", "Black", "White", "Brown", "Gray",
+    "Happy", "Sad", "Angry", "Excited", "Surprised", "Scared", "Calm", "Tired", "Bored", "Anxious",
+    "Run", "Walk", "Jump", "Swim", "Fly", "Crawl", "Climb", "Dance", "Sing", "Talk",
+    "Eat", "Drink", "Sleep", "Read", "Write", "Draw", "Paint", "Cook", "Clean", "Work",
+    "Love", "Hate", "Like", "Dislike", "Friend", "Enemy", "Family", "Stranger", "Neighbor", "Colleague",
+    "School", "University", "Hospital", "Police", "Fire", "Station", "Bank", "Post", "Office", "Library",
+    "January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December",
+    "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday",
+    "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten",
+    "Ball", "Game", "Toy", "Doll", "Puzzle", "Card", "Dice", "Music", "Art", "Sport",
+    "Beach", "Park", "Zoo", "Museum", "Cinema", "Theater", "Restaurant", "Cafe", "Bar", "Hotel",
+    "Doctor", "Nurse", "Teacher", "Student", "Engineer", "Artist", "Writer", "Musician", "Actor", "Scientist",
+    "Country", "City", "Town", "Village", "Capital", "Island", "Continent", "World", "Map", "Globe",
+    "Air", "Fire", "Water", "Earth", "Wind", "Rain", "Snow", "Ice", "Sunlight", "Moonlight",
+    "Gold", "Silver", "Bronze", "Iron", "Steel", "Copper", "Aluminum", "Diamond", "Ruby", "Emerald",
+    "King", "Queen", "Prince", "Princess", "Knight", "Castle", "Dragon", "Magic", "Fairy", "Ghost",
+    "War", "Peace", "Army", "Navy", "Air Force", "Soldier", "Sailor", "Pilot", "Weapon", "Shield",
+    "Food", "Drink", "Health", "Sickness", "Medicine", "Hospital", "Doctor", "Nurse", "Patient", "Cure",
+    "Science", "Technology", "Engineering", "Mathematics", "Physics", "Chemistry", "Biology", "Geology", "Astronomy", "History",
+    "Language", "Grammar", "Vocabulary", "Pronunciation", "Spelling", "Reading", "Writing", "Listening", "Speaking", "Conversation",
+    "Baby", "Child", "Teenager", "Adult", "Senior", "Man", "Woman", "Boy", "Girl", "Person",
+    "Life", "Death", "Birth", "Marriage", "Divorce", "Family", "Friendship", "Love", "Hate", "Emotion",
+    "Time", "Day", "Night", "Morning", "Afternoon", "Evening", "Week", "Month", "Year", "Century",
+    "Color", "Shape", "Size", "Weight", "Height", "Length", "Width", "Depth", "Temperature", "Speed",
+    "Animal", "Plant", "Fungus", "Bacteria", "Virus", "Insect", "Fish", "Bird", "Reptile", "Mammal",
+    "Job", "Career", "Work", "Salary", "Company", "Office", "Meeting", "Project", "Deadline", "Holiday",
+    "Money", "Coin", "Bill", "Credit", "Card", "Bank", "Account", "Loan", "Debt", "Investment",
+    "Home", "Kitchen", "Bedroom", "Bathroom", "Living", "Room", "Garden", "Garage", "Roof", "Window",
+    "Body", "Head", "Face", "Eye", "Nose", "Mouth", "Ear", "Hair", "Arm", "Hand",
+    "Leg", "Foot", "Heart", "Brain", "Stomach", "Bone", "Muscle", "Skin", "Blood", "Disease",
+    "Weather", "Hot", "Cold", "Warm", "Cool", "Sunny", "Cloudy", "Rainy", "Snowy", "Windy",
+    "Music", "Song", "Melody", "Rhythm", "Instrument", "Piano", "Guitar", "Violin", "Drums", "Flute",
+    "Art", "Painting", "Sculpture", "Drawing", "Photograph", "Museum", "Gallery", "Artist", "Masterpiece", "Exhibition",
+    "Sport", "Football", "Basketball", "Tennis", "Baseball", "Soccer", "Golf", "Swimming", "Running", "Cycling",
+    "Movie", "Film", "Actor", "Actress", "Director", "Cinema", "Theater", "Ticket", "Popcorn", "Drink",
+    "Holiday", "Vacation", "Travel", "Trip", "Journey", "Tour", "Hotel", "Resort", "Beach", "Mountain",
+    "Christmas", "Easter", "Halloween", "Thanksgiving", "New Year", "Birthday", "Wedding", "Anniversary", "Party", "Celebration",
+    "Internet", "Website", "Email", "Password", "Username", "Social", "Media", "Like", "Comment", "Share",
+    "News", "Paper", "Magazine", "Article", "Headline", "Journalist", "Reporter", "Editor", "Publisher", "Reader",
+    "Government", "President", "King", "Queen", "Prime", "Minister", "Democracy", "Republic", "Monarchy", "Dictatorship",
+    "Law", "Court", "Judge", "Lawyer", "Police", "Officer", "Crime", "Prison", "Jail", "Justice",
+    "Education", "School", "College", "University", "Teacher", "Student", "Lesson", "Homework", "Exam", "Diploma",
+    "Religion", "God", "Goddess", "Prayer", "Church", "Temple", "Mosque", "Synagogue", "Priest", "Monk",
+    "Mythology", "Legend", "Fairy", "Tale", "Myth", "God", "Goddess", "Hero", "Monster", "Creature",
+    "History", "Past", "Present", "Future", "Ancient", "Modern", "War", "Peace", "Revolution", "Discovery",
+    "Space", "Exploration", "Astronaut", "Spaceship", "Planet", "Star", "Galaxy", "Universe", "Alien", "UFO",
+    "Nature", "Environment", "Pollution", "Recycling", "Climate", "Change", "Global", "Warming", "Ozone", "Layer",
+    "Fashion", "Style", "Clothing", "Designer", "Model", "Runway", "Magazine", "Trend", "Accessory", "Jewelry",
+    "Industry", "Factory", "Product", "Service", "Company", "Corporation", "Business", "Market", "Customer", "Consumer",
+    "Agriculture", "Farm", "Farmer", "Crop", "Harvest", "Livestock", "Tractor", "Barn", "Field", "Soil",
+    "Transportation", "Car", "Train", "Bus", "Airplane", "Ship", "Bicycle", "Road", "Highway", "Bridge",
+    "Communication", "Language", "Letter", "Email", "Phone", "Call", "Conversation", "Speech", "Signal", "Message",
+    "Culture", "Tradition", "Custom", "Art", "Music", "Literature", "Dance", "Festival", "Holiday", "Cuisine",
+    "Adventure", "Exploration", "Discovery", "Journey", "Quest", "Expedition", "Treasure", "Map", "Compass", "Danger",
+    "Dream", "Nightmare", "Sleep", "Fantasy", "Imagination", "Vision", "Prophecy", "Illusion", "Reality", "Truth",
+    "Friend", "Enemy", "Ally", "Rival", "Competitor", "Opponent", "Partner", "Teammate", "Family", "Relative",
+    "Emotion", "Feeling", "Happiness", "Sadness", "Anger", "Fear", "Surprise", "Disgust", "Joy", "Love",
+    "Mind", "Thought", "Idea", "Memory", "Belief", "Opinion", "Knowledge", "Wisdom", "Intellect", "Reason",
+    "Soul", "Spirit", "Ghost", "Demon", "Angel", "Heaven", "Hell", "Afterlife", "Reincarnation", "Karma",
+    "Success", "Failure", "Victory", "Defeat", "Challenge", "Opportunity", "Problem", "Solution", "Goal", "Dream",
+    "Beauty", "Ugliness", "Good", "Evil", "Light", "Darkness", "Life", "Death", "Beginning", "End",
+    "Chaos", "Order", "Harmony", "Discord", "Balance", "Imbalance", "Symmetry", "Asymmetry", "Pattern", "Randomness",
+    "Freedom", "Slavery", "Liberty", "Tyranny", "Justice", "Injustice", "Equality", "Inequality", "Rights", "Responsibilities",
+    "Power", "Weakness", "Strength", "Courage", "Cowardice", "Bravery", "Fear", "Confidence", "Doubt", "Hope",
+    "Wealth", "Poverty", "Rich", "Poor", "Greed", "Generosity", "Charity", "Selfishness", "Altruism", "Kindness",
+    "Knowledge", "Ignorance", "Wisdom", "Folly", "Truth", "Lie", "Honesty", "Deceit", "Trust", "Betrayal",
+    "Pain", "Pleasure", "Comfort", "Discomfort", "Health", "Sickness", "Wellness", "Illness", "Healing", "Injury",
+    "Peace", "War", "Conflict", "Harmony", "Truce", "Treaty", "Alliance", "Betrayal", "Victory", "Defeat",
+    "Nature", "Nurture", "Instinct", "Reason", "Logic", "Emotion", "Feeling", "Sensation", "Perception", "Intuition",
+    "Past", "Present", "Future", "Time", "Eternity", "Moment", "Infinity", "Beginning", "Middle", "End"
+];
+
+        function loadWords() {
+            const savedWords = localStorage.getItem('imposterGameWords');
+            if (savedWords) {
+                gameWords = JSON.parse(savedWords);
+            } else {
+                gameWords = defaultWords;
+                localStorage.setItem('imposterGameWords', JSON.stringify(gameWords));
+            }
+        }
+
+        function renderPlayers() {
+            playerList.innerHTML = '';
+            players.forEach((player, index) => {
+                const li = document.createElement('li');
+                li.textContent = player;
+                const removeButton = document.createElement('button');
+                removeButton.textContent = '✖';
+                removeButton.className = 'remove-player';
+                removeButton.onclick = () => removePlayer(index);
+                li.appendChild(removeButton);
+                playerList.appendChild(li);
+            });
+        }
+
+        function addPlayer() {
+            const playerName = playerNameInput.value.trim();
+            if (playerName && !players.includes(playerName)) {
+                players.push(playerName);
+                playerNameInput.value = '';
+                renderPlayers();
+                savePlayers();
+            }
+        }
+
+        function removePlayer(index) {
+            players.splice(index, 1);
+            renderPlayers();
+            savePlayers();
+        }
+
+        function savePlayers() {
+            localStorage.setItem('imposterPlayers', JSON.stringify(players));
+        }
+
+        function loadPlayers() {
+            const savedPlayers = localStorage.getItem('imposterPlayers');
+            if (savedPlayers) {
+                players = JSON.parse(savedPlayers);
+                renderPlayers();
+            }
+        }
+        
+        addPlayerButton.addEventListener('click', addPlayer);
+
+        howToPlayButton.addEventListener('click', () => {
+            howToPlayModal.style.display = 'block';
+        });
+
+        closeButton.addEventListener('click', () => {
+            howToPlayModal.style.display = 'none';
+        });
+
+        window.addEventListener('click', (event) => {
+            if (event.target == howToPlayModal) {
+                howToPlayModal.style.display = 'none';
+            }
+        });
+
+        playerNameInput.addEventListener('keypress', (e) => {
+            if (e.key === 'Enter') {
+                addPlayer();
+            }
+        });
+
+        startGameButton.addEventListener('click', () => {
+            if (players.length < 3) {
+                alert('You need at least 3 players to start the game.');
+                return;
+            }
+            startGame();
+        });
+
+        function startGame() {
+            imposterIndex = Math.floor(Math.random() * players.length);
+            currentWord = gameWords[Math.floor(Math.random() * gameWords.length)];
+            currentPlayerIndex = 0;
+            
+            setupScreen.classList.remove('active');
+            gameScreen.classList.add('active');
+            revealScreen.classList.remove('active');
+
+            showTurn();
+        }
+
+        function showTurn() {
+            turnIndicator.textContent = `It's ${players[currentPlayerIndex]}'s turn.`;
+            wordDisplay.style.display = 'none';
+            showWordButton.style.display = 'block';
+        }
+
+        showWordButton.addEventListener('click', () => {
+            showWordButton.style.display = 'none';
+            wordDisplay.style.display = 'block';
+            if (currentPlayerIndex === imposterIndex) {
+                secretWord.textContent = 'You are the Imposter!';
+            } else {
+                secretWord.textContent = `The word is: ${currentWord}`;
+            }
+        });
+
+        hideWordButton.addEventListener('click', () => {
+            currentPlayerIndex++;
+            if (currentPlayerIndex < players.length) {
+                showTurn();
+            } else {
+                gameScreen.classList.remove('active');
+                revealScreen.classList.add('active');
+                imposterResult.style.display = 'none';
+            }
+        });
+
+        revealImposterButton.addEventListener('click', () => {
+            imposterResult.textContent = `The imposter was: ${players[imposterIndex]}`;
+            imposterResult.style.display = 'block';
+        });
+
+        restartGameButton.addEventListener('click', () => {
+            revealScreen.classList.remove('active');
+            setupScreen.classList.add('active');
+        });
+
+        window.onload = () => {
+            loadPlayers();
+            loadWords();
+            if ('serviceWorker' in navigator) {
+                navigator.serviceWorker.register('service-worker.js')
+                    .then(registration => {
+                        console.log('Service Worker registered with scope:', registration.scope);
+                    })
+                    .catch(error => {
+                        console.error('Service Worker registration failed:', error);
+                    });
+            }
+        };
+    </script>
+</body>
+</html>
