@@ -2,6 +2,8 @@
 
 A fun and engaging web-based party game where players work together to identify the imposter in their group. The game is designed as a Progressive Web App (PWA), allowing it to be installed and played offline on any device.
 
+Created with the help from [Jules](https://jules.google.com/u/2/session/11367316553016280128)
+
 ## How to Play
 
 1. **Setup**: Add 3 or more players to the game by entering their names.
